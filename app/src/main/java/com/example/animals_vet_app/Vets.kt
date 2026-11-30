@@ -11,9 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.appbar.MaterialToolbar
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
+import java.io.IOException
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -21,11 +19,8 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 
 class Vets : AppCompatActivity() {
-    private data class VetLocation(val name: String, val latitude: Double, val longitude: Double)
-
     private lateinit var map: MapView
     private val locations = mutableListOf<VetLocation>()
-    private var locationsAvailable = true
     private var editingIndex: Int? = null
     private val mapPicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -54,6 +49,7 @@ class Vets : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AccountData.requireSession(this)) return
         VetMap.configure(this)
         setContentView(R.layout.activity_vets)
         findViewById<View>(R.id.root).applySystemBarsPadding()
@@ -73,7 +69,7 @@ class Vets : AppCompatActivity() {
         )
         map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
-                if (locationsAvailable) addLocation(point)
+                addLocation(point)
                 return true
             }
 
@@ -85,40 +81,13 @@ class Vets : AppCompatActivity() {
     }
 
     private fun loadLocations() {
-        val saved = getPreferences(MODE_PRIVATE).getString("locations", "[]") ?: "[]"
-        try {
-            val array = JSONArray(saved)
-            val loaded = mutableListOf<VetLocation>()
-            for (index in 0 until array.length()) {
-                val item = array.getJSONObject(index)
-                val name = item.getString("name")
-                val latitude = item.getDouble("latitude")
-                val longitude = item.getDouble("longitude")
-                if (name.isBlank() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) {
-                    throw JSONException("Invalid vet location")
-                }
-                loaded.add(VetLocation(name, latitude, longitude))
-            }
-            locations.addAll(loaded)
-        } catch (error: JSONException) {
-            locationsAvailable = false
-            Toast.makeText(this, R.string.vet_load_failed, Toast.LENGTH_LONG).show()
-        }
+        locations.addAll(AccountData.locations())
     }
 
     private fun saveLocations(updated: List<VetLocation>): Boolean {
-        val array = JSONArray()
-        updated.forEach { location ->
-            array.put(JSONObject().apply {
-                put("name", location.name)
-                put("latitude", location.latitude)
-                put("longitude", location.longitude)
-            })
-        }
-        val preferences = getPreferences(MODE_PRIVATE)
-        val previous = preferences.getString("locations", "[]")
-        if (!preferences.edit().putString("locations", array.toString()).commit()) {
-            preferences.edit().putString("locations", previous).commit()
+        try {
+            AccountData.saveLocations(updated)
+        } catch (error: IOException) {
             Toast.makeText(this, R.string.vet_save_failed, Toast.LENGTH_LONG).show()
             return false
         }
@@ -215,6 +184,10 @@ class Vets : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        if (!::map.isInitialized) {
+            super.onSaveInstanceState(outState)
+            return
+        }
         outState.putDouble("latitude", map.mapCenter.latitude)
         outState.putDouble("longitude", map.mapCenter.longitude)
         outState.putDouble("zoom", map.zoomLevelDouble)
@@ -224,11 +197,11 @@ class Vets : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        map.onResume()
+        if (::map.isInitialized) map.onResume()
     }
 
     override fun onPause() {
-        map.onPause()
+        if (::map.isInitialized) map.onPause()
         super.onPause()
     }
 

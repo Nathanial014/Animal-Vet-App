@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.snackbar.Snackbar
+import java.io.IOException
 
 class AnimalListActivity : AppCompatActivity() {
     private lateinit var recyclerView: RecyclerView
@@ -28,6 +29,7 @@ class AnimalListActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AccountData.requireSession(this)) return
 
         setContentView(R.layout.activity_animal_list)
         findViewById<View>(R.id.root).applySystemBarsPadding()
@@ -81,6 +83,7 @@ class AnimalListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing) return
         refreshFilterOptions()
         applyFilters()
     }
@@ -153,12 +156,23 @@ class AnimalListActivity : AppCompatActivity() {
 
     private fun deleteAnimal(animal: Animal) {
         val index = AppData.animals.indexOf(animal.id)
-        if (AppData.animals.delete(animal.id)) {
+        val deleted = try {
+            AppData.animals.delete(animal.id)
+        } catch (error: IOException) {
+            Snackbar.make(recyclerView, R.string.backup_save_failed, Snackbar.LENGTH_LONG).show()
+            return
+        }
+        if (deleted) {
             refreshFilterOptions()
             applyFilters()
             Snackbar.make(recyclerView, getString(R.string.animal_deleted, animal.name), Snackbar.LENGTH_LONG)
                 .setAction(R.string.undo) {
-                    AppData.animals.restore(animal, index)
+                    try {
+                        AppData.animals.restore(animal, index)
+                    } catch (error: IOException) {
+                        Snackbar.make(recyclerView, R.string.backup_save_failed, Snackbar.LENGTH_LONG).show()
+                        return@setAction
+                    }
                     refreshFilterOptions()
                     applyFilters()
                 }

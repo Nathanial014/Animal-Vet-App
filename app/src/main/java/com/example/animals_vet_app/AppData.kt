@@ -4,10 +4,16 @@ object AppData {
     val animals = AnimalRepository()
 
     init {
-        seedAnimals()
+        seedAnimals(animals)
     }
 
-    private fun seedAnimals() {
+    fun sampleAnimals(): List<Animal> {
+        val samples = AnimalRepository()
+        seedAnimals(samples)
+        return samples.findAll().toList()
+    }
+
+    private fun seedAnimals(repository: AnimalRepository) {
         val samples = listOf(
             Triple("Lion", "Feline", Features(
                 "Large social big cat that lives in prides across African savannas.",
@@ -60,7 +66,7 @@ object AppData {
         )
 
         samples.forEach { (name, type, features) ->
-            animals.create(Animal(name = name, type = type, features = features))
+            repository.create(Animal(name = name, type = type, features = features))
         }
     }
 }

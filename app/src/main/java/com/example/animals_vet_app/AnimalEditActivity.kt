@@ -16,6 +16,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.appbar.MaterialToolbar
 import android.net.Uri
+import java.io.IOException
 
 
 class AnimalEditActivity : AppCompatActivity() {
@@ -34,6 +35,7 @@ class AnimalEditActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AccountData.requireSession(this)) return
 
         editingId = if (intent.hasExtra(EXTRA_ANIMAL_ID)) {
             intent.getLongExtra(EXTRA_ANIMAL_ID, NO_ANIMAL_ID)
@@ -198,13 +200,18 @@ class AnimalEditActivity : AppCompatActivity() {
             imageUri = selectedImage
         )
 
-        if (editingId == null) {
-            AppData.animals.create(animal)
-            Toast.makeText(this, R.string.animal_added, Toast.LENGTH_SHORT).show()
-        } else if (AppData.animals.update(animal)) {
-            Toast.makeText(this, R.string.animal_updated, Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(this, R.string.animal_update_failed, Toast.LENGTH_SHORT).show()
+        try {
+            if (editingId == null) {
+                AppData.animals.create(animal)
+                Toast.makeText(this, R.string.animal_added, Toast.LENGTH_SHORT).show()
+            } else if (AppData.animals.update(animal)) {
+                Toast.makeText(this, R.string.animal_updated, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, R.string.animal_update_failed, Toast.LENGTH_SHORT).show()
+                return
+            }
+        } catch (error: IOException) {
+            Toast.makeText(this, R.string.backup_save_failed, Toast.LENGTH_LONG).show()
             return
         }
 
