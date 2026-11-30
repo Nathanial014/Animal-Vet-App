@@ -22,6 +22,7 @@ class MapPickerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AccountData.requireSession(this)) return
         VetMap.configure(this)
         setContentView(R.layout.activity_map_picker)
         findViewById<View>(R.id.root).applySystemBarsPadding()
@@ -107,11 +108,11 @@ class MapPickerActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        map.onResume()
+        if (::map.isInitialized) map.onResume()
     }
 
     override fun onPause() {
-        map.onPause()
+        if (::map.isInitialized) map.onPause()
         super.onPause()
     }
 
