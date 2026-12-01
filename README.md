@@ -12,6 +12,15 @@ automatically discover nearby vets.
 Saved vets use green cross pins, while the location being edited uses a blue
 target pin and shows the vet's name in the picker.
 
+## Architecture
+
+The animal list uses Model-View-Presenter (MVP): `AnimalListActivity` implements
+`AnimalListView` and only binds Android widgets, navigation, and user messages;
+`AnimalListPresenter` owns list filtering and delete/undo decisions; and
+`AnimalRepository` supplies animal data. The presenter receives its view and
+repository through its constructor so its behavior can be tested without an
+Android UI.
+
 ## Firebase setup
 
 The app uses Firebase Authentication (email/password, with a separate display

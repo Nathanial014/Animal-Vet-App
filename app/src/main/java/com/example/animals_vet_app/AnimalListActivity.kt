@@ -13,9 +13,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.snackbar.Snackbar
-import java.io.IOException
 
-class AnimalListActivity : AppCompatActivity() {
+class AnimalListActivity : AppCompatActivity(), AnimalListView {
+    private lateinit var presenter: AnimalListPresenter
     private lateinit var recyclerView: RecyclerView
     private lateinit var adapter: AnimalAdapter
     private lateinit var searchInput: EditText
@@ -26,6 +26,7 @@ class AnimalListActivity : AppCompatActivity() {
 
     private var typeOptions: List<String> = emptyList()
     private var dietOptions: List<String> = emptyList()
+    private var filterOptionsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,10 +42,12 @@ class AnimalListActivity : AppCompatActivity() {
         dietFilter = findViewById(R.id.dietFilter)
         emptyText = findViewById(R.id.emptyText)
 
+        presenter = AnimalListPresenter(AppData.animals, this)
+
         adapter = AnimalAdapter(
             animals = emptyList(),
-            onEdit = ::editAnimal,
-            onDelete = ::deleteAnimal
+            onEdit = presenter::editAnimal,
+            onDelete = presenter::deleteAnimal
         )
         recyclerView.layoutManager = LinearLayoutManager(this)
         recyclerView.adapter = adapter
@@ -60,20 +63,21 @@ class AnimalListActivity : AppCompatActivity() {
             )
         )
 
-        val listener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) =
-                applyFilters()
+        val filterListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updatePresenterFilters()
+            }
 
-            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        typeFilter.onItemSelectedListener = listener
-        lifespanFilter.onItemSelectedListener = listener
-        dietFilter.onItemSelectedListener = listener
+        typeFilter.onItemSelectedListener = filterListener
+        lifespanFilter.onItemSelectedListener = filterListener
+        dietFilter.onItemSelectedListener = filterListener
 
         searchInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = applyFilters()
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = updatePresenterFilters()
         })
 
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener {
@@ -83,100 +87,69 @@ class AnimalListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (isFinishing) return
-        refreshFilterOptions()
-        applyFilters()
+        if (isFinishing || !::presenter.isInitialized) return
+        presenter.refresh()
     }
 
-    // Rebuilds the type/diet dropdowns from current data, keeping the selection.
-    private fun refreshFilterOptions() {
-        val all = AppData.animals.findAll()
-        val selectedType = typeOptions.getOrNull(typeFilter.selectedItemPosition)
-        val selectedDiet = dietOptions.getOrNull(dietFilter.selectedItemPosition)
+    private fun updatePresenterFilters() {
+        if (!::presenter.isInitialized || !filterOptionsReady) return
 
-        typeOptions = listOf(getString(R.string.filter_all_types)) +
-            all.map { it.type.trim() }.filter { it.isNotEmpty() }
-                .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
-        dietOptions = listOf(getString(R.string.filter_all_diets)) +
-            all.map { it.features.dietPreferred.trim() }.filter { it.isNotEmpty() }
-                .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        val type = typeOptions.getOrNull(typeFilter.selectedItemPosition - 1)
+            .takeIf { typeFilter.selectedItemPosition > 0 }
+        val diet = dietOptions.getOrNull(dietFilter.selectedItemPosition - 1)
+            .takeIf { dietFilter.selectedItemPosition > 0 }
+        val lifespan = LifespanFilter.values()
+            .getOrElse(lifespanFilter.selectedItemPosition) { LifespanFilter.ANY }
 
+        presenter.updateFilters(searchInput.text.toString(), type, diet, lifespan)
+    }
+
+    override fun showFilterOptions(
+        types: List<String>,
+        diets: List<String>,
+        selectedType: String?,
+        selectedDiet: String?
+    ) {
+        typeOptions = types
+        dietOptions = diets
         typeFilter.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, typeOptions
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf(getString(R.string.filter_all_types)) + types
         )
         dietFilter.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, dietOptions
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf(getString(R.string.filter_all_diets)) + diets
         )
-        typeFilter.setSelection(typeOptions.indexOf(selectedType).coerceAtLeast(0))
-        dietFilter.setSelection(dietOptions.indexOf(selectedDiet).coerceAtLeast(0))
+        typeFilter.setSelection(selectedType?.let(types::indexOf)?.plus(1) ?: 0)
+        dietFilter.setSelection(selectedDiet?.let(diets::indexOf)?.plus(1) ?: 0)
+        filterOptionsReady = true
     }
 
-    private fun applyFilters() {
-        if (!::adapter.isInitialized || typeOptions.isEmpty()) return
-
-        val query = searchInput.text.toString().trim()
-        val type = typeOptions.getOrNull(typeFilter.selectedItemPosition)
-            .takeIf { typeFilter.selectedItemPosition > 0 }
-        val diet = dietOptions.getOrNull(dietFilter.selectedItemPosition)
-            .takeIf { dietFilter.selectedItemPosition > 0 }
-        val lifespanChoice = lifespanFilter.selectedItemPosition
-
-        val result = AppData.animals.findAll().filter { animal ->
-            (query.isEmpty() ||
-                animal.name.contains(query, ignoreCase = true) ||
-                animal.type.contains(query, ignoreCase = true) ||
-                animal.features.description.contains(query, ignoreCase = true)) &&
-                (type == null || animal.type.trim().equals(type, ignoreCase = true)) &&
-                (diet == null ||
-                    animal.features.dietPreferred.trim().equals(diet, ignoreCase = true)) &&
-                matchesLifespan(animal.features.lifespan, lifespanChoice)
-        }
-
-        adapter.updateAnimals(result)
-        emptyText.visibility = if (result.isEmpty()) View.VISIBLE else View.GONE
+    override fun showAnimals(animals: List<Animal>) {
+        adapter.updateAnimals(animals)
     }
 
-    // Lifespan is free text, so the first number in it is used (e.g. "10-12 years" -> 10).
-    private fun matchesLifespan(text: String, choice: Int): Boolean {
-        if (choice == 0) return true
-        val years = Regex("\\d+(\\.\\d+)?").find(text)?.value?.toDoubleOrNull()
-            ?: return false
-        return when (choice) {
-            1 -> years < 5
-            2 -> years in 5.0..15.0
-            else -> years > 15
-        }
+    override fun showEmptyState(isEmpty: Boolean) {
+        emptyText.visibility = if (isEmpty) View.VISIBLE else View.GONE
     }
 
-    private fun editAnimal(animal: Animal) {
-        startActivity(
-            AnimalEditActivity.createIntent(this, animal.id)
+    override fun showDeleteUndo(animalName: String) {
+        Snackbar.make(
+            recyclerView,
+            getString(R.string.animal_deleted, animalName),
+            Snackbar.LENGTH_LONG
         )
+            .setAction(R.string.undo) { presenter.undoLastDelete() }
+            .show()
     }
 
-    private fun deleteAnimal(animal: Animal) {
-        val index = AppData.animals.indexOf(animal.id)
-        val deleted = try {
-            AppData.animals.delete(animal.id)
-        } catch (error: IOException) {
-            Snackbar.make(recyclerView, R.string.backup_save_failed, Snackbar.LENGTH_LONG).show()
-            return
-        }
-        if (deleted) {
-            refreshFilterOptions()
-            applyFilters()
-            Snackbar.make(recyclerView, getString(R.string.animal_deleted, animal.name), Snackbar.LENGTH_LONG)
-                .setAction(R.string.undo) {
-                    try {
-                        AppData.animals.restore(animal, index)
-                    } catch (error: IOException) {
-                        Snackbar.make(recyclerView, R.string.backup_save_failed, Snackbar.LENGTH_LONG).show()
-                        return@setAction
-                    }
-                    refreshFilterOptions()
-                    applyFilters()
-                }
-                .show()
-        }
+    override fun showPersistenceError() {
+        Snackbar.make(recyclerView, R.string.backup_save_failed, Snackbar.LENGTH_LONG).show()
+    }
+
+    override fun openAnimalEditor(animalId: Long) {
+        startActivity(AnimalEditActivity.createIntent(this, animalId))
     }
 }
