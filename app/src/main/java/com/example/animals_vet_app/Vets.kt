@@ -2,9 +2,13 @@ package com.example.animals_vet_app
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -22,6 +26,7 @@ class Vets : AppCompatActivity() {
     private lateinit var map: MapView
     private val locations = mutableListOf<VetLocation>()
     private var editingIndex: Int? = null
+    private var selectedIndex: Int? = null
     private val mapPicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -42,6 +47,7 @@ class Vets : AppCompatActivity() {
                 if (saveLocations(updated)) {
                     locations[index] = updated[index]
                     refreshMarkers()
+                    showSelection()
                 }
             }
         }
@@ -77,7 +83,15 @@ class Vets : AppCompatActivity() {
         }))
 
         loadLocations()
-        locations.forEach(::addMarker)
+        selectedIndex = savedInstanceState?.getInt(STATE_SELECTED_INDEX, -1)
+            ?.takeIf { it in locations.indices }
+        refreshMarkers()
+        showSelection()
+        findViewById<Button>(R.id.editVetDetails).setOnClickListener {
+            selectedIndex?.let { showDetailsDialog(it, null) }
+        }
+        findViewById<Button>(R.id.editVetPosition).setOnClickListener { editPosition() }
+        findViewById<Button>(R.id.deleteVet).setOnClickListener { deleteSelected() }
     }
 
     private fun loadLocations() {
@@ -95,81 +109,74 @@ class Vets : AppCompatActivity() {
     }
 
     private fun addLocation(point: GeoPoint) {
-        val input = EditText(this).apply {
-            setHint(R.string.vet_name)
-            setSingleLine()
+        showDetailsDialog(null, point)
+    }
+
+    private fun showDetailsDialog(index: Int?, point: GeoPoint?) {
+        val existing = index?.let { locations.getOrNull(it) }
+        if (index != null && existing == null) {
+            Toast.makeText(this, R.string.vet_update_failed, Toast.LENGTH_LONG).show()
+            return
         }
+        val form = layoutInflater.inflate(R.layout.dialog_vet_details, null)
+        val nameInput = form.findViewById<EditText>(R.id.vetNameInput)
+        val descriptionInput = form.findViewById<EditText>(R.id.vetDescriptionInput)
+        val imageInput = form.findViewById<EditText>(R.id.vetImageUrlInput)
+        nameInput.setText(existing?.name.orEmpty())
+        descriptionInput.setText(existing?.description.orEmpty())
+        imageInput.setText(existing?.imageUrl.orEmpty())
         val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.add_vet_title)
-            .setView(input)
+            .setTitle(if (existing == null) R.string.add_vet_title else R.string.edit_vet_details)
+            .setView(form)
             .setPositiveButton(R.string.save, null)
             .setNegativeButton(R.string.cancel, null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val name = input.text.toString().trim()
+                val name = nameInput.text.toString().trim()
+                val imageUrl = imageInput.text.toString().trim()
                 if (name.isEmpty()) {
-                    input.error = getString(R.string.vet_name_required)
-                } else {
-                    val location = VetLocation(name, point.latitude, point.longitude)
-                    if (saveLocations(locations + location)) {
-                        locations.add(location)
-                        addMarker(location)
-                        dialog.dismiss()
+                    nameInput.error = getString(R.string.vet_name_required)
+                    return@setOnClickListener
+                }
+                if (imageUrl.isNotEmpty()) {
+                    val uri = Uri.parse(imageUrl)
+                    if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) {
+                        imageInput.error = getString(R.string.image_url_invalid)
+                        return@setOnClickListener
                     }
+                }
+                val location = VetLocation(
+                    name = name,
+                    latitude = existing?.latitude ?: requireNotNull(point).latitude,
+                    longitude = existing?.longitude ?: requireNotNull(point).longitude,
+                    description = descriptionInput.text.toString().trim(),
+                    imageUrl = imageUrl
+                )
+                val updated = locations.toMutableList()
+                if (index == null) updated.add(location) else updated[index] = location
+                if (saveLocations(updated)) {
+                    locations.clear()
+                    locations.addAll(updated)
+                    selectedIndex = index ?: locations.lastIndex
+                    refreshMarkers()
+                    showSelection()
+                    dialog.dismiss()
                 }
             }
         }
         dialog.show()
     }
 
-    private fun addMarker(location: VetLocation) {
+    private fun addMarker(index: Int, location: VetLocation) {
         val marker = Marker(map).apply {
             position = GeoPoint(location.latitude, location.longitude)
             title = location.name
             icon = requireNotNull(AppCompatResources.getDrawable(this@Vets, R.drawable.ic_vet_marker))
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
             setOnMarkerClickListener { _, _ ->
-                AlertDialog.Builder(this@Vets)
-                    .setTitle(location.name)
-                    .setMessage(R.string.vet_pin_actions)
-                    .setNegativeButton(R.string.cancel, null)
-                    .setNeutralButton(R.string.edit) { _, _ ->
-                        val index = locations.indexOfFirst { it === location }
-                        if (index >= 0) {
-                            editingIndex = index
-                            mapPicker.launch(
-                                Intent(this@Vets, MapPickerActivity::class.java)
-                                    .putExtra(MapPickerActivity.EXTRA_LATITUDE, location.latitude)
-                                    .putExtra(MapPickerActivity.EXTRA_LONGITUDE, location.longitude)
-                                    .putExtra(MapPickerActivity.EXTRA_TITLE, location.name)
-                            )
-                        } else {
-                            Toast.makeText(this@Vets, R.string.vet_update_failed, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    .setPositiveButton(R.string.delete) { _, _ ->
-                        AlertDialog.Builder(this@Vets)
-                            .setTitle(location.name)
-                            .setMessage(R.string.delete_vet_message)
-                            .setNegativeButton(R.string.cancel, null)
-                            .setPositiveButton(R.string.delete) { _, _ ->
-                                val index = locations.indexOfFirst { it === location }
-                                if (index >= 0) {
-                                    val updated = locations.toMutableList()
-                                    updated.removeAt(index)
-                                    if (saveLocations(updated)) {
-                                        locations.removeAt(index)
-                                        map.overlays.remove(this)
-                                        map.invalidate()
-                                    }
-                                } else {
-                                    Toast.makeText(this@Vets, R.string.vet_update_failed, Toast.LENGTH_LONG).show()
-                                }
-                            }
-                            .show()
-                    }
-                    .show()
+                selectedIndex = index
+                showSelection()
                 true
             }
         }
@@ -179,8 +186,57 @@ class Vets : AppCompatActivity() {
 
     private fun refreshMarkers() {
         map.overlays.removeAll { it is Marker }
-        locations.forEach(::addMarker)
+        locations.forEachIndexed(::addMarker)
         map.invalidate()
+    }
+
+    private fun showSelection() {
+        val location = selectedIndex?.let { locations.getOrNull(it) }
+        findViewById<View>(R.id.selectedVetEmpty).visibility = if (location == null) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.selectedVetDetails).visibility = if (location == null) View.GONE else View.VISIBLE
+        val image = findViewById<ImageView>(R.id.selectedVetImage)
+        if (location == null) {
+            AnimalImages.show(image, null, "ic_vet_marker")
+            return
+        }
+        findViewById<TextView>(R.id.selectedVetName).text = location.name
+        findViewById<TextView>(R.id.selectedVetDescription).text =
+            location.description.ifBlank { getString(R.string.vet_no_description) }
+        AnimalImages.show(image, location.imageUrl, "ic_vet_marker") {
+            Toast.makeText(this, R.string.image_load_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun editPosition() {
+        val index = selectedIndex ?: return
+        val location = locations.getOrNull(index) ?: return
+        editingIndex = index
+        mapPicker.launch(
+            Intent(this, MapPickerActivity::class.java)
+                .putExtra(MapPickerActivity.EXTRA_LATITUDE, location.latitude)
+                .putExtra(MapPickerActivity.EXTRA_LONGITUDE, location.longitude)
+                .putExtra(MapPickerActivity.EXTRA_TITLE, location.name)
+        )
+    }
+
+    private fun deleteSelected() {
+        val index = selectedIndex ?: return
+        val location = locations.getOrNull(index) ?: return
+        AlertDialog.Builder(this)
+            .setTitle(location.name)
+            .setMessage(R.string.delete_vet_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                val updated = locations.toMutableList()
+                updated.removeAt(index)
+                if (saveLocations(updated)) {
+                    locations.removeAt(index)
+                    selectedIndex = null
+                    refreshMarkers()
+                    showSelection()
+                }
+            }
+            .show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -192,6 +248,7 @@ class Vets : AppCompatActivity() {
         outState.putDouble("longitude", map.mapCenter.longitude)
         outState.putDouble("zoom", map.zoomLevelDouble)
         editingIndex?.let { outState.putInt(STATE_EDITING_INDEX, it) }
+        selectedIndex?.let { outState.putInt(STATE_SELECTED_INDEX, it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -207,5 +264,6 @@ class Vets : AppCompatActivity() {
 
     companion object {
         private const val STATE_EDITING_INDEX = "editing_index"
+        private const val STATE_SELECTED_INDEX = "selected_index"
     }
 }

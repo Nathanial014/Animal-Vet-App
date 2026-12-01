@@ -1,8 +1,11 @@
 # Animal-Vet-App
 This App will provide information on select animals and include images and details regarding the habbit of each, it will also provide a map provide the location of nearby vets and allow users to gather information regarding that specific vet clinic.
 
-The Vet map lets you manually save named vet locations: tap the map to add a pin,
-and tap a pin to edit its position or remove it. The location picker opens at the
+The Vet map lets you manually save vet locations: tap the map to add a pin with
+a name, optional description and optional HTTPS image URL. Tap a pin to show
+its details in the selected placemark panel; use the panel to edit its details,
+move it or remove it. Existing pins without a description or image remain
+available. The location picker opens at the
 pin's saved position. Pins are stored in the account backup. Map tiles require an
 internet connection and are provided by OpenStreetMap; the app does not
 automatically discover nearby vets.
@@ -39,8 +42,8 @@ automatically to the account's Cloud Storage object; the home screen shows
 the backup status and offers a retry button. A pending local backup is
 retried on sign-in or on returning to the home screen. Existing on-device vet
 pins are imported into the first account opened on that device. New accounts
-start with the sample animals. Animal images are stored as URLs, not uploaded
-image files.
+start with the sample animals. Animal and vet images are stored as URLs, not
+uploaded image files.
 
 Use **one device at a time** for an account: each upload replaces the entire
 cloud snapshot, and concurrent or offline edits on different devices are not
