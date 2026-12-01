@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.firebase.auth.FirebaseAuth
 import com.google.android.material.appbar.MaterialToolbar
 import java.io.IOException
 import org.osmdroid.events.MapEventsReceiver
@@ -65,14 +66,10 @@ class Vets : AppCompatActivity() {
 
         map = findViewById(R.id.vetMap)
         VetMap.setup(map)
+        val savedViewport = loadMapViewport(savedInstanceState)
         editingIndex = savedInstanceState?.getInt(STATE_EDITING_INDEX, -1)?.takeIf { it >= 0 }
-        map.controller.setZoom(savedInstanceState?.getDouble("zoom") ?: 2.0)
-        map.controller.setCenter(
-            GeoPoint(
-                savedInstanceState?.getDouble("latitude") ?: 0.0,
-                savedInstanceState?.getDouble("longitude") ?: 0.0
-            )
-        )
+        map.controller.setZoom(savedViewport.zoom)
+        map.controller.setCenter(GeoPoint(savedViewport.latitude, savedViewport.longitude))
         map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
             override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
                 addLocation(point)
@@ -252,17 +249,60 @@ class Vets : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    private fun loadMapViewport(savedInstanceState: Bundle?): MapViewport {
+        val userId = FirebaseAuth.getInstance().currentUser?.uid
+        val preferences = getSharedPreferences(MAP_VIEWPORT_PREFERENCES, MODE_PRIVATE)
+        val savedLatitude = savedInstanceState?.takeIf { it.containsKey(STATE_LATITUDE) }
+            ?.getDouble(STATE_LATITUDE)
+        val savedLongitude = savedInstanceState?.takeIf { it.containsKey(STATE_LONGITUDE) }
+            ?.getDouble(STATE_LONGITUDE)
+        val savedZoom = savedInstanceState?.takeIf { it.containsKey(STATE_ZOOM) }
+            ?.getDouble(STATE_ZOOM)
+
+        val latitude = savedLatitude
+            ?: userId?.let { preferences.getString("$it.latitude", null)?.toDoubleOrNull() }
+                ?.takeIf { it.isFinite() && it in -90.0..90.0 }
+            ?: 0.0
+        val longitude = savedLongitude
+            ?: userId?.let { preferences.getString("$it.longitude", null)?.toDoubleOrNull() }
+                ?.takeIf { it.isFinite() && it in -180.0..180.0 }
+            ?: 0.0
+        val zoom = savedZoom?.takeIf { it.isFinite() }
+            ?: userId?.let { preferences.getString("$it.zoom", null)?.toDoubleOrNull() }
+                ?.takeIf { it.isFinite() }
+            ?: 2.0
+        return MapViewport(latitude, longitude, zoom)
+    }
+
+    private fun saveMapViewport() {
+        val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        getSharedPreferences(MAP_VIEWPORT_PREFERENCES, MODE_PRIVATE).edit()
+            .putString("$userId.latitude", map.mapCenter.latitude.toString())
+            .putString("$userId.longitude", map.mapCenter.longitude.toString())
+            .putString("$userId.zoom", map.zoomLevelDouble.toString())
+            .apply()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::map.isInitialized) map.onResume()
     }
 
     override fun onPause() {
-        if (::map.isInitialized) map.onPause()
+        if (::map.isInitialized) {
+            saveMapViewport()
+            map.onPause()
+        }
         super.onPause()
     }
 
+    private data class MapViewport(val latitude: Double, val longitude: Double, val zoom: Double)
+
     companion object {
+        private const val MAP_VIEWPORT_PREFERENCES = "vet_map_viewport"
+        private const val STATE_LATITUDE = "latitude"
+        private const val STATE_LONGITUDE = "longitude"
+        private const val STATE_ZOOM = "zoom"
         private const val STATE_EDITING_INDEX = "editing_index"
         private const val STATE_SELECTED_INDEX = "selected_index"
     }

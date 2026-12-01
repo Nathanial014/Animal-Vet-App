@@ -9,9 +9,23 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowAnimationStyle">@style/WindowAnimation.AnimalsVetApp</item>
     </style>
 
     <style name="Theme.AnimalsVetApp" parent="Base.Theme.AnimalsVetApp" />
+
+    <style name="Theme.AnimalsVetApp.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/app_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_animal</item>
+        <item name="postSplashScreenTheme">@style/Theme.AnimalsVetApp</item>
+    </style>
+
+    <style name="WindowAnimation.AnimalsVetApp" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/activity_slide_in_right</item>
+        <item name="android:activityOpenExitAnimation">@anim/activity_slide_out_left</item>
+        <item name="android:activityCloseEnterAnimation">@anim/activity_slide_in_left</item>
+        <item name="android:activityCloseExitAnimation">@anim/activity_slide_out_right</item>
+    </style>
 
     <style name="Widget.App.DeleteButton" parent="Widget.Material3.Button">
         <item name="backgroundTint">@color/delete_red</item>
@@ -23,4 +37,3 @@
         <item name="android:textStyle">bold</item>
     </style>
 </resources>
-
