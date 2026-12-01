@@ -21,6 +21,10 @@ The animal list uses Model-View-Presenter (MVP): `AnimalListActivity` implements
 repository through its constructor so its behavior can be tested without an
 Android UI.
 
+The Material DayNight theme follows the device's system appearance setting. The
+animal placeholder is used for the launcher icon and launch splash screen, and
+Activities use matching slide transitions when opening and closing.
+
 ## Firebase setup
 
 The app uses Firebase Authentication (email/password, with a separate display
