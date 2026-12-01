@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp">
+    <EditText
+        android:id="@+id/vetNameInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/vet_name"
+        android:inputType="textCapWords"
+        android:maxLines="1" />
+    <EditText
+        android:id="@+id/vetDescriptionInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/vet_description_hint"
+        android:inputType="textCapSentences|textMultiLine"
+        android:minLines="2" />
+    <EditText
+        android:id="@+id/vetImageUrlInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/vet_image_url_hint"
+        android:inputType="textUri"
+        android:maxLines="1" />
+</LinearLayout>

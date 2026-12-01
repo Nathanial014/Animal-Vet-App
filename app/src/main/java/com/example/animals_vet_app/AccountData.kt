@@ -12,7 +12,13 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
-data class VetLocation(val name: String, val latitude: Double, val longitude: Double)
+data class VetLocation(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val description: String = "",
+    val imageUrl: String = ""
+)
 
 private data class Snapshot(
     val version: Int = 1,
@@ -224,7 +230,7 @@ object AccountData {
         val loadedVets = mutableListOf<VetLocation>()
         for (i in 0 until vetsJson.length()) {
             val item = vetsJson.getJSONObject(i)
-            val vet = VetLocation(item.getString("name"), item.getDouble("latitude"), item.getDouble("longitude"))
+            val vet = vetFromJson(item)
             require(vet.name.isNotBlank() && vet.latitude in -90.0..90.0 && vet.longitude in -180.0..180.0)
             loadedVets.add(vet)
         }
@@ -239,7 +245,7 @@ object AccountData {
         val imported = mutableListOf<VetLocation>()
         for (index in 0 until array.length()) {
             val item = array.getJSONObject(index)
-            val vet = VetLocation(item.getString("name"), item.getDouble("latitude"), item.getDouble("longitude"))
+            val vet = vetFromJson(item)
             require(vet.name.isNotBlank() && vet.latitude in -90.0..90.0 && vet.longitude in -180.0..180.0)
             imported.add(vet)
         }
@@ -295,3 +301,11 @@ object AccountData {
 
     private const val MAX_BYTES = 5L * 1024 * 1024
 }
+
+internal fun vetFromJson(item: JSONObject): VetLocation = VetLocation(
+    item.getString("name"),
+    item.getDouble("latitude"),
+    item.getDouble("longitude"),
+    item.optString("description", ""),
+    item.optString("imageUrl", "")
+)
